@@ -1,0 +1,22 @@
+openapi: 3.0.3
+info:
+  title: App API
+  version: 0.1.0
+servers:
+  - url: https://api.example.com
+paths:
+  /healthz:
+    get:
+      summary: Health check
+      responses:
+        '200':
+          description: ok
+  # 在此处添加业务接口…
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+security:
+  - bearerAuth: []

@@ -1,0 +1,14 @@
+{
+  "name": "ai_team_food_planner",
+  "private": true,
+  "packageManager": "pnpm@9",
+  "engines": { "node": ">=22" },
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "pnpm -C apps/api dev",
+    "build": "pnpm -C apps/api build && pnpm -C apps/web build"
+  }
+}
+

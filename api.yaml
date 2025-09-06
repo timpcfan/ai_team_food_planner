@@ -1,0 +1,417 @@
+openapi: 3.0.3
+info:
+  title: Food Planner AI — API
+  version: 0.1.0
+servers:
+  - url: http://localhost:3000
+    description: Local dev
+paths:
+  /healthz:
+    get:
+      summary: Health check
+      responses:
+        '200':
+          description: ok
+
+  /settings:
+    get:
+      summary: Get user settings (preferences and targets)
+      responses:
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settings'
+    put:
+      summary: Update user settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Settings'
+      responses:
+        '200': { description: updated }
+
+  /equipment:
+    get:
+      summary: List equipments
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Equipment' }
+    post:
+      summary: Create equipment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EquipmentInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Equipment'
+  /equipment/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    put:
+      summary: Update equipment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EquipmentInput' }
+      responses: { '200': { description: updated } }
+    delete:
+      summary: Delete equipment
+      responses: { '204': { description: deleted } }
+
+  /recipes:
+    get:
+      summary: List recipes (local dataset)
+      parameters:
+        - in: query
+          name: type
+          schema: { type: string, enum: [staple, soup, dish] }
+        - in: query
+          name: method
+          schema: { type: string, example: '蒸' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Recipe' }
+
+  /plan/generate:
+    post:
+      summary: Generate weekly plan via LLM
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                weekStart:
+                  type: string
+                  format: date
+                force:
+                  type: boolean
+                  description: Regenerate even if plan exists
+      responses:
+        '200':
+          description: Generated plan
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Plan' }
+
+  /plan/{planId}/replace-meal:
+    post:
+      summary: Replace a single meal via LLM
+      parameters:
+        - in: path
+          name: planId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ date, meal ]
+              properties:
+                date: { type: string, format: date }
+                meal: { type: string, enum: [breakfast, lunch, dinner] }
+                lockStaple: { type: boolean, default: false }
+      responses:
+        '200': { description: Replaced, content: { application/json: { schema: { $ref: '#/components/schemas/Meal' } } } }
+
+  /schedule/generate:
+    post:
+      summary: Generate a schedule (resource-constrained) for one meal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ meal, equipment ]
+              properties:
+                meal: { $ref: '#/components/schemas/Meal' }
+                equipment:
+                  type: array
+                  items: { $ref: '#/components/schemas/Equipment' }
+      responses:
+        '200':
+          description: Schedule for meal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Schedule' }
+
+  /inventory:
+    get:
+      summary: List inventory items
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/InventoryItem' }
+    post:
+      summary: Create inventory item
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InventoryItemInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InventoryItem' }
+  /inventory/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    put:
+      summary: Update inventory item
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InventoryItemInput' }
+      responses: { '200': { description: updated } }
+    delete:
+      summary: Delete inventory item
+      responses: { '204': { description: deleted } }
+
+  /shopping-list/generate:
+    post:
+      summary: Generate shopping list from plan and inventory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ planId ]
+              properties:
+                planId: { type: string }
+      responses:
+        '200':
+          description: Shopping list
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ShoppingItem' }
+  /shopping-list/{id}/check:
+    post:
+      summary: Toggle checked state of shopping item
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: toggled }
+
+  /events:
+    post:
+      summary: Client event logging (sampling)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                payload: { type: object }
+      responses:
+        '204': { description: accepted }
+
+components:
+  schemas:
+    Settings:
+      type: object
+      properties:
+        preferences_text: { type: string, example: '只用蒸，低卡，少油，忌口：香菜' }
+        household:
+          type: object
+          properties:
+            adults: { type: integer, minimum: 0, default: 2 }
+            children: { type: number, minimum: 0, default: 1, description: '0.5=半人份' }
+        meal_targets:
+          type: object
+          properties:
+            breakfast: { type: number, default: 2.0 }
+            lunch: { type: number, default: 2.5 }
+            dinner: { type: number, default: 2.0 }
+        staple_required: { type: boolean, default: true }
+        soup_required: { type: boolean, default: false }
+        per_capita_dish_ratio: { type: number, default: 1.0 }
+
+    Equipment:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        slots: { type: integer, minimum: 1 }
+        usable: { type: boolean, default: true }
+    EquipmentInput:
+      type: object
+      required: [ name, slots ]
+      properties:
+        name: { type: string }
+        slots: { type: integer, minimum: 1 }
+        usable: { type: boolean, default: true }
+
+    Recipe:
+      type: object
+      properties:
+        id: { type: string }
+        title: { type: string }
+        type: { type: string, enum: [staple, soup, dish] }
+        method: { type: string, example: '蒸' }
+        kcal_per_serving: { type: number }
+        ingredients:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              qty: { type: number }
+              unit: { type: string }
+        steps:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              name: { type: string }
+              duration_min: { type: number }
+              requires_slot: { type: boolean, default: true }
+              can_overlap: { type: boolean, default: false }
+              depends_on:
+                type: array
+                items: { type: string }
+
+    Meal:
+      type: object
+      properties:
+        id: { type: string }
+        target_servings: { type: number }
+        staple_required: { type: boolean, default: true }
+        soup_required: { type: boolean, default: false }
+        per_capita_dish_ratio: { type: number, default: 1.0 }
+        courses:
+          type: object
+          properties:
+            staple: { $ref: '#/components/schemas/Recipe' }
+            dishes:
+              type: array
+              items: { $ref: '#/components/schemas/Recipe' }
+        kcal_estimate: { type: number }
+
+    DayPlan:
+      type: object
+      properties:
+        date: { type: string, format: date }
+        meals:
+          type: object
+          properties:
+            breakfast: { $ref: '#/components/schemas/Meal' }
+            lunch: { $ref: '#/components/schemas/Meal' }
+            dinner: { $ref: '#/components/schemas/Meal' }
+
+    Plan:
+      type: object
+      properties:
+        id: { type: string }
+        weekStart: { type: string, format: date }
+        days:
+          type: array
+          items: { $ref: '#/components/schemas/DayPlan' }
+        meta:
+          type: object
+          properties:
+            llm_model: { type: string }
+            prompt_version: { type: string }
+            generated_at: { type: string, format: date-time }
+            source: { type: string, enum: [llm, rule_fallback] }
+            constraints: { type: object }
+
+    Schedule:
+      type: object
+      properties:
+        lanes:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              label: { type: string, example: '设备A-位1' }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              label: { type: string }
+              laneId: { type: string }
+              startMin: { type: number }
+              endMin: { type: number }
+              dependsOn:
+                type: array
+                items: { type: string }
+
+    InventoryItem:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        qty: { type: number }
+        unit: { type: string }
+        location: { type: string, enum: [fridge, freezer, pantry] }
+        expiry: { type: string, format: date }
+    InventoryItemInput:
+      type: object
+      required: [ name, qty, unit ]
+      properties:
+        name: { type: string }
+        qty: { type: number }
+        unit: { type: string }
+        location: { type: string, enum: [fridge, freezer, pantry] }
+        expiry: { type: string, format: date }
+
+    ShoppingItem:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        qty: { type: number }
+        unit: { type: string }
+        checked: { type: boolean, default: false }
+

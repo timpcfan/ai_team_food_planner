@@ -1,0 +1,10 @@
+{
+  "name": "食谱规划助手",
+  "short_name": "食谱助手",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F7FAF9",
+  "theme_color": "#2AA271",
+  "icons": []
+}
+
